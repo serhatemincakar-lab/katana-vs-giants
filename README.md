@@ -8,7 +8,7 @@ The [GitHub Pages site](https://serhatemincakar-lab.github.io/katana-vs-giants/)
 
 Choose **Host normal mode** or **Host open world** to create a room. Share the displayed room code with up to six friends. Other players enter that code under **Play together** and choose **Join**. The host chooses the game mode and controls the shared enemy and open-world progression state.
 
-The game itself is hosted as a static site; multiplayer uses the locally bundled PeerJS client, PeerJS Cloud signaling over secure WebSockets, and WebRTC data channels. These connections are peer-to-peer and do not require accounts. PeerJS is MIT-licensed; see `vendor/PEERJS-LICENSE.txt`.
+The game itself is hosted as a static site; multiplayer uses the locally bundled PeerJS client (with a jsDelivr fallback if the bundle cannot load), PeerJS Cloud signaling over secure WebSockets, and WebRTC data channels. These connections are peer-to-peer and do not require accounts. PeerJS is MIT-licensed; see `vendor/PEERJS-LICENSE.txt`.
 
 ## School networks
 

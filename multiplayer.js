@@ -1,5 +1,8 @@
 (() => {
-  const peerScript = './vendor/peerjs-1.5.5.min.js';
+  const peerScripts = [
+    './vendor/peerjs-1.5.5.min.js?v=1.5.5',
+    'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js'
+  ];
   const menu = document.getElementById('menu');
   const panel = document.createElement('section');
   panel.id = 'multiplayer';
@@ -61,14 +64,20 @@
   function loadPeerJS() {
     if (window.Peer) return Promise.resolve();
     if (peerLoad) return peerLoad;
-    peerLoad = new Promise((resolve, reject) => {
+    const loadScript = index => new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = peerScript;
+      script.src = peerScripts[index];
       script.async = true;
-      script.onload = () => window.Peer ? resolve() : reject(new Error('PeerJS did not load'));
-      script.onerror = () => reject(new Error('PeerJS was blocked by the network'));
+      const fallback = () => {
+        script.remove();
+        if (index + 1 < peerScripts.length) loadScript(index + 1).then(resolve, reject);
+        else reject(new Error('PeerJS client failed to load from the bundled file and jsDelivr'));
+      };
+      script.onload = () => window.Peer ? resolve() : fallback();
+      script.onerror = fallback;
       document.head.appendChild(script);
     });
+    peerLoad = loadScript(0);
     return peerLoad;
   }
 
@@ -140,8 +149,8 @@
     }).catch(error => {
       peerLoad = null;
       isHost = false;
-      setStatus(error.message + '. The game is still available in single-player mode.');
-      displayBadge('Multiplayer unavailable — playing solo');
+      setStatus('Could not load the PeerJS client: ' + error.message + '.');
+      displayBadge('PeerJS client unavailable');
     });
   }
 
@@ -172,7 +181,7 @@
       });
     }).catch(error => {
       peerLoad = null;
-      setStatus(error.message + '. Check whether the school network allows PeerJS.');
+      setStatus('Could not load the PeerJS client: ' + error.message + '.');
     });
   }
 
