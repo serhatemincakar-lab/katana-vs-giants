@@ -45,6 +45,11 @@ button{font:inherit;color:var(--bone);background:var(--red);border:0;padding:12p
 <button id="play">Play</button>
 <button id="ow">Open world (harder)</button>
 <p id="warn">If Play does nothing, this is only a file preview. Open the file in a web browser such as Chrome or Safari.</p></div>
+<script>
+const preventZoom=event=>event.preventDefault();
+for(const name of['gesturestart','gesturechange','gestureend','dblclick'])addEventListener(name,preventZoom,{passive:false});
+addEventListener('touchmove',event=>{if(event.touches.length>1)event.preventDefault()},{passive:false});
+</script>
 <script>onerror=(m,s,l)=>{var w=document.getElementById('warn');w.hidden=false;w.textContent='Game error: '+m+' (line '+l+')'}</script>
 <script>/**
  * @license
