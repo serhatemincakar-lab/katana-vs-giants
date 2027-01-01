@@ -1,6 +1,6 @@
 (() => {
   const peerScripts = [
-    './vendor/peerjs-1.5.5.min.js?v=1.5.5',
+    '/katana-vs-giants/vendor/peerjs-1.5.5.min.js?v=1.5.5',
     'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js'
   ];
   const menu = document.getElementById('menu');
