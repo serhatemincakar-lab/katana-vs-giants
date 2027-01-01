@@ -430,7 +430,7 @@ function eat(dt){let q=dr.meal;const p=dr.o.position;
 function clearDragon(){if(dr){if(dr.meal)drop(dr.meal.m.o);drop(dr.o);dr=null}flames.forEach(f=>S.remove(f.m));flames=[]}
 function breathe(){const a=dr.head.localToWorld(V().set(0,-.2,2)),q=dr.head.getWorldQuaternion(new THREE.Quaternion()),d=V().set(0,0,1).applyQuaternion(q);
  for(let i=0;i<3&&flames.length<130;i++){const m=new THREE.Mesh(FIREG,FIREM[Math.random()*3|0]);m.position.copy(a);S.add(m);flames.push({m,v:d.clone().multiplyScalar(22+Math.random()*10).add(V().set(Math.random()*8-4,Math.random()*6-3,Math.random()*8-4)),life:1})}}
-function dragonHit(n,force){if(!open||!dr||dr.state=='tame')return;const f=V();C.getWorldDirection(f);
+function dragonHit(n,force){if(!open||!dr||dr.state=='tame'||window.multiplayerIsGuest)return;const f=V();C.getWorldDirection(f);
  const pts=[V().set(0,3,0),V().set(0,0,3.5),V().set(0,3,-3)].map(v=>dr.o.localToWorld(v));pts.push(dr.head.getWorldPosition(V()));
  const at=pts.find(p=>{const x=p.x-pos.x,z=p.z-pos.z,d=Math.hypot(x,z);return force?d<14:d<7&&y<12&&(d<3||(x*f.x+z*f.z)/(d*(Math.hypot(f.x,f.z)||1))>.5)});if(!at)return;
  if(dr.state=='sleep')dr.state='fight';dr.hp-=n;burst(V().set((at.x+pos.x)/2,Math.min(at.y+1,y+2),(at.z+pos.z)/2),0xb00810,14);shake=.15;stop=.06;beep(160,.18,'square',.2);
@@ -477,7 +477,7 @@ function toggleMap(on){mapOn=on;mc.style.display=on?'block':'none';if(!on)return
  c.save();c.translate(...P(pos.x,pos.z));c.rotate(-yaw);c.fillStyle='#1d4ed8';c.beginPath();c.moveTo(0,-14);c.lineTo(9,9);c.lineTo(-9,9);c.fill();c.restore()}
 mb.onpointerdown=e=>{e.stopPropagation();e.preventDefault();if(run)toggleMap(!mapOn)};
 addEventListener('keydown',e=>{if(e.code=='KeyM'&&!e.repeat&&run&&open)toggleMap(!mapOn)});
-function setWorld(){clearDragon();toggleMap(false);if(open)dr=makeDragon();WALLS.length=0;WALLS.push(...(open?RUINS.concat(caveWalls):ARENA));land.visible=open;arenaMeshes.forEach(m=>m.visible=!open);g.scale.setScalar(open?5:1);
+function setWorld(){clearDragon();toggleMap(false);if(open&&!window.multiplayerIsGuest)dr=makeDragon();WALLS.length=0;WALLS.push(...(open?RUINS.concat(caveWalls):ARENA));land.visible=open;arenaMeshes.forEach(m=>m.visible=!open);g.scale.setScalar(open?5:1);
  sites=open?SITES.map(([name,x,z,list])=>({name,x,z,list:list&&list.slice(),on:false,done:false})):[];beacons.forEach(b=>b.visible=true);roamT=15;beaten=0;
  if(!open){sky.position.set(0,0,0);moon.position.set(-60,70,-150)}}
 function place(kind,x,z){spawn(kind);const m=mons[mons.length-1];m.o.position.set(x,0,z);m.kind=kind;return m}
@@ -513,7 +513,7 @@ if(run&&!mapOn){
  const was=cling;cling=wall&&y>.4&&noGrab<=0?wall:null;if(cling&&!was){beep(140,.1,'square');say('Wall grab: jump!')}
  if(cling)vy=-1.2;else vy-=30*dt;y+=vy*dt;if(y<=0){if(vy<-15){shake=.2;if(slam){slam=0;shock()}}y=0;vy=0;jumps=0}
  if(swing>0){swing-=dt;if(!hitDone&&swing<DUR*.52){hitDone=true;strike();dragonHit(5)}if(swing<=0&&queued){queued=false;start()}}else idle+=dt;
- const real=dt;for(const m of mons){m.ice-=real;dt=m.ice>0?real*.45:real;const p=m.o.position,t=m.t,s=t.s,dx=pos.x-p.x,dz=pos.z-p.z,d=Math.hypot(dx,dz),reach=t.boss?1+s*.55:1.2+s*.9;
+ const real=dt;for(const m of(window.multiplayerIsGuest?[]:mons)){m.ice-=real;dt=m.ice>0?real*.45:real;const p=m.o.position,t=m.t,s=t.s,dx=pos.x-p.x,dz=pos.z-p.z,d=Math.hypot(dx,dz),reach=t.boss?1+s*.55:1.2+s*.9;
   if(open&&!m.awake){if(d<35||m.hp<m.max)m.awake=1;else continue}
   let diff=Math.atan2(dx,dz)-m.o.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));
   const rate=t.turn*(m.wind>0?.3:1)*dt;m.o.rotation.y+=Math.max(-rate,Math.min(rate,diff));
@@ -532,9 +532,9 @@ if(run&&!mapOn){
  dt=real;powerTick(dt);
  fall(dt);
  effects(dt);
- if(colo)titan(dt);
- if(open)dragonTick(dt);
- if(open)openTick(dt);else if(!mons.length&&!colo){if(!next){say(news||'Wave cleared');if(news)msgT=4;news=''};next+=dt;if(next>2.5)newWave()}
+ if(colo&&!window.multiplayerIsGuest)titan(dt);
+ if(open&&!window.multiplayerIsGuest)dragonTick(dt);
+ if(open&&!window.multiplayerIsGuest)openTick(dt);else if(!open&&!mons.length&&!colo&&!window.multiplayerIsGuest){if(!next){say(news||'Wave cleared');if(news)msgT=4;news=''};next+=dt;if(next>2.5)newWave()}
  if(hp<=0){hp=0;over=true;menu('You fell',open?'You defeated '+beaten+' of 5 lords with '+score+' points.':'You reached wave '+wave+' with '+score+' points.','Play arena')}
  msgT-=dt;if(msgT<0)$('msg').textContent='';
  $('hp').firstChild.style.width=hp+'%';$('info').textContent=open?guide():'Wave '+wave+'  Score '+score+'  Foes '+mons.length+mons.filter(m=>m.boss).map(m=>'  Boss '+Math.ceil(m.hp/m.max*100)+'%').join('');
@@ -551,4 +551,4 @@ tg.attributes.position.needsUpdate=tg.attributes.color.needsUpdate=true;
 if(t>.38&&t<.64)C.rotation.z=Math.sin((t-.38)/.26*Math.PI)*[.035,-.04,0][combo];
 R.render(S,C)}
 requestAnimationFrame(loop);
-</script><script src="/katana-vs-giants/vendor/peerjs-1.5.5.min.js?v=1.5.5"></script><script src="/katana-vs-giants/multiplayer.js?v=7"></script></body></html>
+</script><script src="/katana-vs-giants/vendor/peerjs-1.5.5.min.js?v=1.5.5"></script><script src="/katana-vs-giants/multiplayer.js?v=8"></script></body></html>

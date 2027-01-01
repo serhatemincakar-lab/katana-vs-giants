@@ -6,7 +6,7 @@ A browser-based first-person game with arena waves, open-world exploration, touc
 
 The [GitHub Pages site](https://serhatemincakar-lab.github.io/katana-vs-giants/) is deployed from the `main` branch by the included Actions workflow. It becomes available after the first deployment finishes.
 
-Choose **Host normal mode** or **Host open world** to create a room and get a six-digit code. Share it with up to six friends; they enter the code under **Play together** and choose **Join**. Players spawn near one another and see brightly colored, labeled avatars. The host chooses the game mode and controls the shared enemy and open-world progression state.
+Choose **Host normal mode** or **Host open world** to create a room and get a six-digit code. Share it with up to six friends; they enter the code under **Play together** and choose **Join**. Players spawn near one another and see brightly colored, labeled avatars. In open world, the host owns world progression, monsters, and the one dragon; guests receive the same world and enemy state.
 
 The game itself is hosted as a static site; multiplayer uses the locally bundled PeerJS client (with a jsDelivr fallback if the bundle cannot load), PeerJS Cloud signaling over secure WebSockets, and WebRTC data channels. These connections are peer-to-peer and do not require accounts. PeerJS is MIT-licensed; see `vendor/PEERJS-LICENSE.txt`.
 

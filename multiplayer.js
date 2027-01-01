@@ -138,6 +138,7 @@
     if (peer) stopNetwork();
     const selectedMode = over ? mode : Boolean(open);
     go(selectedMode);
+    window.multiplayerIsGuest = false;
     isHost = true;
     roomId = '';
     localId = '';
@@ -320,6 +321,7 @@
     if (!data || typeof data !== 'object') return;
     if (data.type === 'welcome' && !isHost) {
       open = Boolean(data.open);
+      window.multiplayerIsGuest = true;
       go(open);
       if (data.spawn && Number.isFinite(data.spawn.x) && Number.isFinite(data.spawn.z)) {
         pos.set(data.spawn.x, 0, data.spawn.z);
@@ -395,6 +397,22 @@
         done: site.done,
         list: site.list ? site.list.slice() : null
       })),
+      dragon: dr ? {
+        x: dr.o.position.x,
+        y: dr.o.position.y,
+        z: dr.o.position.z,
+        yaw: dr.o.rotation.y,
+        state: dr.state,
+        hp: dr.hp,
+        atk: dr.atk,
+        t: dr.t,
+        cool: dr.cool,
+        neck: dr.neck.map(part => [part.rotation.x, part.rotation.y, part.rotation.z]),
+        tail: dr.tail.map(part => [part.rotation.x, part.rotation.y, part.rotation.z]),
+        legs: dr.legs.map(part => [part.rotation.x, part.rotation.y, part.rotation.z]),
+        wings: dr.wings.map(part => [part.rotation.x, part.rotation.y, part.rotation.z]),
+        jaw: [dr.jaw.rotation.x, dr.jaw.rotation.y, dr.jaw.rotation.z]
+      } : null,
       enemies: mons.map(monster => ({
         id: monster.netId,
         kind: typeOf(monster),
@@ -504,6 +522,34 @@
         sites[index].done = Boolean(site.done);
         sites[index].list = Array.isArray(site.list) ? site.list.slice() : null;
       });
+      for (const beacon of beacons) {
+        const site = sites.find(candidate => candidate.name === beacon.userData.n);
+        if (site) beacon.visible = !site.done;
+      }
+    }
+    if (state.dragon && !dr) dr = makeDragon();
+    if (!state.dragon && dr) clearDragon();
+    if (state.dragon && dr) {
+      const dragon = state.dragon;
+      dr.o.position.set(dragon.x, dragon.y, dragon.z);
+      dr.o.rotation.y = dragon.yaw;
+      dr.state = dragon.state;
+      dr.hp = dragon.hp;
+      dr.atk = dragon.atk;
+      dr.t = dragon.t;
+      dr.cool = dragon.cool;
+      const setRotations = (parts, rotations) => {
+        if (!Array.isArray(rotations)) return;
+        parts.forEach((part, index) => {
+          const rotation = rotations[index];
+          if (Array.isArray(rotation)) part.rotation.set(rotation[0], rotation[1], rotation[2]);
+        });
+      };
+      setRotations(dr.neck, dragon.neck);
+      setRotations(dr.tail, dragon.tail);
+      setRotations(dr.legs, dragon.legs);
+      setRotations(dr.wings, dragon.wings);
+      if (Array.isArray(dragon.jaw)) dr.jaw.rotation.set(...dragon.jaw);
     }
     const presentPlayers = new Set((state.players || []).map(player => player.id));
     for (const player of state.players || []) updateRemotePlayer(player);
@@ -575,6 +621,21 @@
       const facing = (dx * direction.x + dz * direction.z) / (distance * Math.hypot(direction.x, direction.z) || 1);
       if (distance > 4 + monster.t.s * 1.6 || (facing < 0.35 && distance > monster.t.s)) continue;
       baseStrike({ m: monster, eye, d: direction });
+    }
+    if (isHost && open && dr) {
+      const oldPosition = pos.clone();
+      const oldY = y;
+      const oldYaw = yaw;
+      const oldRotation = C.rotation.clone();
+      pos.set(action.x, 0, action.z);
+      y = action.y || 0;
+      yaw = action.yaw || 0;
+      C.rotation.set(Math.asin(Math.max(-1, Math.min(1, direction.y))), yaw, 0);
+      dragonHit(5, false);
+      pos.copy(oldPosition);
+      y = oldY;
+      yaw = oldYaw;
+      C.rotation.copy(oldRotation);
     }
     yaw = oldYaw;
     hp = oldHp;
@@ -687,6 +748,7 @@
     if (peer && !peer.destroyed) peer.destroy();
     peer = null;
     isHost = false;
+    window.multiplayerIsGuest = false;
     roomId = '';
     localId = '';
     signalingConnected = false;
