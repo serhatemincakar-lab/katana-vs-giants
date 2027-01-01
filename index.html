@@ -40,7 +40,7 @@ button{font:inherit;color:var(--bone);background:var(--red);border:0;padding:12p
 <div id="touch"><div id="stick"><div id="knob"></div></div><div class="b" id="jmp">Jump</div><div class="b" id="atk">Slash</div></div>
 <div id="pw"></div>
 <div id="menu"><h1 id="title">Katana vs Giants</h1>
-<p id="help">PC: WASD to move, mouse to look, click to slash, Space to jump (twice for more height), Shift to sprint.<br>Phone and iPad: left stick to move, drag the right side to look, tap the buttons.<br>Jump into a wall to grab it, then jump again. Aim where you want to cut. Leap up and slice off a giant’s head to kill it in one hit.</p>
+<p id="help">PC: WASD to move, drag the mouse to look, click to slash, Space to jump (twice for more height), Shift to sprint.<br>Phone and iPad: left stick to move, drag the right side to look, tap the buttons.<br>Jump into a wall to grab it, then jump again. Aim where you want to cut. Leap up and slice off a giant’s head to kill it in one hit.</p>
 <label>Look sensitivity <input id="sens" type="range" min="0.3" max="3" step="0.1" value="1"></label>
 <button id="play">Play</button>
 <button id="ow">Open world (harder)</button>
@@ -268,16 +268,13 @@ if(wave%5==0){const kind=['boss','titan','frost','reaper','blood'][(wave/5-1)%5]
  add(kind,1);const m=mons[mons.length-1];m.hp=m.max=m.t.hp+wave*3;add('goblin',3);say(m.t.name+' comes!');beep(60,1.2)}
 else{say('Wave '+wave);add('goblin',Math.min(2+wave,6));add('demon',Math.min(wave-1,4));add('giant',Math.min(Math.ceil(wave/2),3))}}
 function reset(){mons.forEach(m=>S.remove(m.o));mons=[];clearTitan();powers={};news='';waves.forEach(w=>S.remove(w.m));waves=[];cast=null;slam=0;slow=0;buff.ice=buff.leech=0;KEYS.forEach(k=>cool[k]=0);debris.forEach(q=>drop(q.g));debris=[];spurts=[];pools.forEach(q=>S.remove(q.m));pools=[];hp=100;score=0;wave=0;y=vy=jumps=swing=yaw=pitch=kickX=kickZ=0;cling=null;pos.set(0,0,0);setWorld();if(open){say('Follow the light pillars to the five lords');msgT=5}else newWave()}
-function lock(){if(touch)return;const el=R.domElement;try{const p=el.requestPointerLock({unadjustedMovement:true});p&&p.catch(()=>{try{const q=el.requestPointerLock();q&&q.catch(()=>{})}catch(e){}})}catch(e){}}
 let over=true;
 function go(mode){if(run)return;stickId=lookId=null;move.x=move.y=0;$('knob').style.transform='';queued=false;$('play').blur();try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
-if(over){if(typeof mode=='boolean')open=mode;reset();over=false}run=true;$('menu').style.display='none';$('touch').style.display=touch?'block':'none';lock();
-if(!touch)setTimeout(()=>{if(run&&!document.pointerLockElement)say('Click the game to capture the mouse')},400)}
+if(over){if(typeof mode=='boolean')open=mode;reset();over=false}run=true;$('menu').style.display='none';$('touch').style.display=touch?'block':'none'}
 for(const[id,v]of[['play',false],['ow',true]])$(id).onclick=$(id).onpointerup=()=>go(v);
 addEventListener('keydown',e=>{if(e.code=='Enter'&&!run){e.preventDefault();go()}else if(e.code=='KeyP'){if(run)pause();else if(!over)go()}});
 function menu(title,text,btn){run=false;toggleMap(false);for(const k in keys)keys[k]=0;$('title').textContent=title;$('help').textContent=text;$('play').textContent=btn;$('ow').hidden=!over;$('ow').textContent='Open world (harder)';$('menu').style.display='flex';document.exitPointerLock&&document.exitPointerLock()}
 const pause=()=>run&&menu('Paused',open?'Your journey is waiting.':'Your wave is waiting.','Resume');
-let locked=false;document.addEventListener('pointerlockchange',()=>{const l=!!document.pointerLockElement;if(locked&&!l)pause();locked=l});
 document.addEventListener('visibilitychange',()=>document.hidden&&pause());
 function jump(){if(mapOn)return;if(run&&colo&&colo.on){letGo();return}if(run&&cling){vy=19;jumps=1;kickX=cling.x*11;kickZ=cling.z*11;cling=null;noGrab=.2;beep(380,.15,'sine');return}if(run&&jumps<2){vy=jumps?17:20;jumps++;beep(300,.15,'sine')}}
 function whoosh(){try{const n=ac.sampleRate*.22,buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.sin(i/n*3.14)**3;
@@ -299,7 +296,7 @@ if(e.pointerType=='touch'){touch=true;$('touch').style.display='block';
  if(e.target.closest('#atk'))slash();else if(e.target.closest('#jmp'))jump();
  else if(e.clientX<innerWidth*.45&&stickId===null){stickId=e.pointerId;stick(e)}
  else if(lookId===null){lookId=e.pointerId;lx=e.clientX;ly=e.clientY}}
-else{slash();if(!document.pointerLockElement){lookId=e.pointerId;lx=e.clientX;ly=e.clientY;lock()}}});
+else{slash();if(!document.pointerLockElement){lookId=e.pointerId;lx=e.clientX;ly=e.clientY}}});
 addEventListener('pointermove',e=>{if(!run)return;
 if(document.pointerLockElement)return look(e.movementX,e.movementY,.0022);
 if(e.pointerId===stickId)stick(e);

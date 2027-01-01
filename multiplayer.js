@@ -1,5 +1,5 @@
 (() => {
-  const peerScript = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
+  const peerScript = './vendor/peerjs-1.5.5.min.js';
   const menu = document.getElementById('menu');
   const panel = document.createElement('section');
   panel.id = 'multiplayer';
@@ -112,16 +112,23 @@
   }
 
   function startHost(mode) {
-    if (active()) stopNetwork();
+    if (peer) stopNetwork();
     const selectedMode = over ? mode : Boolean(open);
     go(selectedMode);
     isHost = true;
     roomId = '';
+    localId = '';
     endedSent = false;
     setStatus(selectedMode === mode ? 'Starting the room…' : 'Hosting the current game mode…');
     displayBadge('Starting multiplayer room…');
     loadPeerJS().then(() => {
-      peer = new window.Peer(undefined, { debug: 0 });
+      peer = new window.Peer(undefined, {
+        host: '0.peerjs.com',
+        port: 443,
+        path: '/',
+        secure: true,
+        debug: 0
+      });
       watchPeer();
       peer.on('open', id => {
         localId = id;
@@ -144,12 +151,19 @@
       setStatus('Enter the host’s room code first.');
       return;
     }
-    if (active()) stopNetwork();
+    if (peer) stopNetwork();
     isHost = false;
     roomId = code;
+    localId = '';
     setStatus('Connecting to room…');
     loadPeerJS().then(() => {
-      peer = new window.Peer(undefined, { debug: 0 });
+      peer = new window.Peer(undefined, {
+        host: '0.peerjs.com',
+        port: 443,
+        path: '/',
+        secure: true,
+        debug: 0
+      });
       watchPeer();
       peer.on('open', id => {
         localId = id;
@@ -164,10 +178,21 @@
 
   function watchPeer() {
     peer.on('error', error => {
-      setStatus('Multiplayer connection error: ' + (error.type || error.message || 'unknown error'));
+      const detail = error.type || error.message || 'unknown error';
+      const message = localId
+        ? 'Multiplayer connection error (' + detail + '). Check that the host is online and the room code is correct.'
+        : 'Cannot reach PeerJS Cloud at 0.peerjs.com (' + detail + '). This network may block multiplayer.';
+      setStatus(message);
+      displayBadge(localId ? 'Multiplayer connection error' : 'Multiplayer unavailable: check network access');
     });
     peer.on('disconnected', () => {
-      setStatus('Signaling disconnected. Existing peer connections may continue.');
+      if (!localId) {
+        setStatus('Cannot reach PeerJS Cloud at 0.peerjs.com. Try again on a network that permits WebSockets.');
+        displayBadge('Multiplayer unavailable: PeerJS Cloud unreachable');
+      } else {
+        setStatus('PeerJS signaling disconnected. Existing peer connections may continue.');
+        displayBadge('Multiplayer signaling disconnected');
+      }
     });
   }
 
@@ -574,6 +599,7 @@
     peer = null;
     isHost = false;
     roomId = '';
+    localId = '';
     for (const id of [...avatarObjects.keys()]) removeRemotePlayer(id);
     document.getElementById('net-badge')?.remove();
     setStatus('Left multiplayer. The game continues in single-player mode.');
