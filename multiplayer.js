@@ -13,8 +13,9 @@
       <button id="host-open" type="button">Host open world</button>
     </div>
     <div class="net-join">
-      <input id="room-code" type="text" autocomplete="off" autocapitalize="off"
-        spellcheck="false" maxlength="80" placeholder="Host's room code" aria-label="Host's room code">
+      <input id="room-code" type="text" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off"
+        autocapitalize="off" spellcheck="false" maxlength="6" placeholder="6-digit room code"
+        aria-label="Six-digit room code">
       <button id="join-room" type="button">Join</button>
     </div>
     <p id="net-status" role="status" aria-live="polite">Host a room or enter a friend's code.</p>
@@ -42,6 +43,10 @@
   let isHost = false;
   let roomId = '';
   let localId = '';
+  let hostPeerAttempts = 0;
+  let hostAttemptToken = 0;
+  let hostRetryTimer = null;
+  let signalingConnected = false;
   let nextMonsterId = 0;
   let stateTimer = null;
   let peerLoad = null;
@@ -83,6 +88,15 @@
 
   function active() {
     return Boolean(peer && peer.open && !peer.destroyed);
+  }
+
+  function makeRoomCode() {
+    const bytes = new Uint32Array(1);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+      return String(100000 + (bytes[0] % 900000));
+    }
+    return String(100000 + Math.floor(Math.random() * 900000));
   }
 
   function displayBadge(text) {
@@ -127,25 +141,18 @@
     isHost = true;
     roomId = '';
     localId = '';
+    hostPeerAttempts = 0;
+    signalingConnected = false;
     endedSent = false;
-    setStatus(selectedMode === mode ? 'Starting the room…' : 'Hosting the current game mode…');
+    roomId = makeRoomCode();
+    hostAttemptToken++;
+    const attemptToken = hostAttemptToken;
+    if (hostRetryTimer) clearTimeout(hostRetryTimer);
+    hostRetryTimer = null;
+    setStatus(selectedMode === mode ? 'Starting a six-digit room…' : 'Hosting the current game mode…');
     displayBadge('Starting multiplayer room…');
     loadPeerJS().then(() => {
-      peer = new window.Peer(undefined, {
-        host: '0.peerjs.com',
-        port: 443,
-        path: '/',
-        secure: true,
-        debug: 0
-      });
-      watchPeer();
-      peer.on('open', id => {
-        localId = id;
-        roomId = id;
-        setStatus('Share this room code with your friends: ' + id);
-        displayBadge('Room code: ' + id);
-      });
-      peer.on('connection', connection => attachConnection(connection, true));
+      createHostPeer(attemptToken);
     }).catch(error => {
       peerLoad = null;
       isHost = false;
@@ -154,16 +161,55 @@
     });
   }
 
+  function createHostPeer(attemptToken) {
+    if (!isHost || attemptToken !== hostAttemptToken) return;
+    hostPeerAttempts++;
+    const code = roomId;
+    peer = new window.Peer(code, {
+      host: '0.peerjs.com',
+      port: 443,
+      path: '/',
+      secure: true,
+      debug: 0
+    });
+    watchPeer(() => {
+      if (hostPeerAttempts >= 8) {
+        setStatus('Could not reserve a room code. Please try hosting again.');
+        displayBadge('Could not create room');
+        return;
+      }
+      peer.destroy();
+      peer = null;
+      localId = '';
+      roomId = makeRoomCode();
+      setStatus('Room code in use; choosing another…');
+      hostRetryTimer = setTimeout(() => createHostPeer(attemptToken), 100);
+    });
+    peer.on('open', id => {
+      if (id !== code) {
+        setStatus('PeerJS assigned a different room code. Please try again.');
+        displayBadge('Could not create six-digit room');
+        return;
+      }
+      localId = id;
+      signalingConnected = true;
+      setStatus('Share this six-digit room code with your friends: ' + id);
+      displayBadge('Room code: ' + id);
+    });
+    peer.on('connection', connection => attachConnection(connection, true));
+  }
+
   function startJoin() {
     const code = document.getElementById('room-code').value.trim();
-    if (!code) {
-      setStatus('Enter the host’s room code first.');
+    if (!/^\d{6}$/.test(code)) {
+      setStatus('Enter the host’s six-digit room code.');
       return;
     }
     if (peer) stopNetwork();
     isHost = false;
     roomId = code;
     localId = '';
+    signalingConnected = false;
     setStatus('Connecting to room…');
     loadPeerJS().then(() => {
       peer = new window.Peer(undefined, {
@@ -176,6 +222,7 @@
       watchPeer();
       peer.on('open', id => {
         localId = id;
+        signalingConnected = true;
         hostConnection = peer.connect(code, { reliable: true });
         attachConnection(hostConnection, false);
       });
@@ -185,17 +232,24 @@
     });
   }
 
-  function watchPeer() {
-    peer.on('error', error => {
+  function watchPeer(onUnavailableId) {
+    const watchedPeer = peer;
+    watchedPeer.on('error', error => {
+      if (watchedPeer !== peer) return;
+      if (error.type === 'unavailable-id' && onUnavailableId) {
+        onUnavailableId();
+        return;
+      }
       const detail = error.type || error.message || 'unknown error';
-      const message = localId
+      const message = signalingConnected
         ? 'Multiplayer connection error (' + detail + '). Check that the host is online and the room code is correct.'
         : 'Cannot reach PeerJS Cloud at 0.peerjs.com (' + detail + '). This network may block multiplayer.';
       setStatus(message);
-      displayBadge(localId ? 'Multiplayer connection error' : 'Multiplayer unavailable: check network access');
+      displayBadge(signalingConnected ? 'Multiplayer connection error' : 'Multiplayer unavailable: check network access');
     });
-    peer.on('disconnected', () => {
-      if (!localId) {
+    watchedPeer.on('disconnected', () => {
+      if (watchedPeer !== peer) return;
+      if (!signalingConnected) {
         setStatus('Cannot reach PeerJS Cloud at 0.peerjs.com. Try again on a network that permits WebSockets.');
         displayBadge('Multiplayer unavailable: PeerJS Cloud unreachable');
       } else {
@@ -213,7 +267,20 @@
           return;
         }
         connections.set(connection.peer, connection);
-        connection.send({ type: 'welcome', open: Boolean(open), host: peer.id });
+        const distance = 4 + connections.size * 2;
+        const guestX = pos.x + Math.sin(yaw) * distance;
+        const guestZ = pos.z - Math.cos(yaw) * distance;
+        connection.send({
+          type: 'welcome',
+          open: Boolean(open),
+          host: peer.id,
+          spawn: {
+            x: guestX,
+            y: 0,
+            z: guestZ,
+            yaw: Math.atan2(pos.x - guestX, -(pos.z - guestZ))
+          }
+        });
         setStatus('Room ready. Connected players: ' + connections.size);
       } else {
         hostConnection = connection;
@@ -254,8 +321,12 @@
     if (data.type === 'welcome' && !isHost) {
       open = Boolean(data.open);
       go(open);
+      if (data.spawn && Number.isFinite(data.spawn.x) && Number.isFinite(data.spawn.z)) {
+        pos.set(data.spawn.x, 0, data.spawn.z);
+        yaw = Number.isFinite(data.spawn.yaw) ? data.spawn.yaw : 0;
+      }
       displayBadge('Joined room: ' + roomId);
-      setStatus('Connected. Click the game to capture the mouse.');
+      setStatus('Connected — other players appear nearby. Drag to look around.');
       return;
     }
     if (data.type === 'player' && isHost) {
@@ -293,7 +364,7 @@
       y,
       z: pos.z,
       yaw,
-      name: isHost ? 'Host' : 'Player'
+      name: isHost ? 'Host' : 'Player ' + localId.slice(-4)
     };
   }
 
@@ -361,9 +432,12 @@
 
   function createAvatar(player) {
     const group = new THREE.Group();
-    let color = 0x55c9e8;
-    for (let i = 0; i < player.id.length; i++) color = (color * 33 + player.id.charCodeAt(i)) & 0xffffff;
-    const material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.18 });
+    let hash = 0;
+    for (let i = 0; i < player.id.length; i++) hash = (hash * 33 + player.id.charCodeAt(i)) >>> 0;
+    const colors = [0x34d8ff, 0xffc857, 0xff4ca0, 0x91f56b, 0xc49bff, 0xff7659];
+    const color = colors[hash % colors.length];
+    group.userData.multiplayerPlayer = player.id;
+    const material = new THREE.MeshBasicMaterial({ color });
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.9, 8), material);
     body.position.y = 0.85;
     group.add(body);
@@ -372,7 +446,7 @@
     group.add(head);
     const blade = new THREE.Mesh(
       new THREE.BoxGeometry(0.055, 0.8, 0.07),
-      new THREE.MeshStandardMaterial({ color: 0xe9e1d1, emissive: 0x777777 })
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
     );
     blade.position.set(0.35, 1, -0.15);
     blade.rotation.z = -0.45;
@@ -596,8 +670,14 @@
   document.getElementById('room-code').addEventListener('keydown', event => {
     if (event.key === 'Enter') startJoin();
   });
+  document.getElementById('room-code').addEventListener('input', event => {
+    event.target.value = event.target.value.replace(/\D/g, '').slice(0, 6);
+  });
 
   function stopNetwork() {
+    hostAttemptToken++;
+    if (hostRetryTimer) clearTimeout(hostRetryTimer);
+    hostRetryTimer = null;
     if (stateTimer) clearInterval(stateTimer);
     stateTimer = null;
     for (const connection of connections.values()) connection.close();
@@ -609,6 +689,7 @@
     isHost = false;
     roomId = '';
     localId = '';
+    signalingConnected = false;
     for (const id of [...avatarObjects.keys()]) removeRemotePlayer(id);
     document.getElementById('net-badge')?.remove();
     setStatus('Left multiplayer. The game continues in single-player mode.');
