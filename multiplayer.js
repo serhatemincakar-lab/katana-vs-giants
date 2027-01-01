@@ -53,6 +53,7 @@
   let endedSent = false;
   const connections = new Map();
   const remotePlayers = new Map();
+  window.multiplayerGetRideInput = id => remotePlayers.get(id)?.rideInput || null;
   const avatarObjects = new Map();
   const baseSpawn = spawn;
   const baseStrike = strike;
@@ -193,6 +194,7 @@
         return;
       }
       localId = id;
+      window.multiplayerLocalId = id;
       signalingConnected = true;
       setStatus('Share this six-digit room code with your friends: ' + id);
       displayBadge('Room code: ' + id);
@@ -223,6 +225,7 @@
       watchPeer();
       peer.on('open', id => {
         localId = id;
+        window.multiplayerLocalId = id;
         signalingConnected = true;
         hostConnection = peer.connect(code, { reliable: true });
         attachConnection(hostConnection, false);
@@ -292,6 +295,7 @@
     connection.on('close', () => {
       connections.delete(connection.peer);
       removeRemotePlayer(connection.peer);
+      if (isHost && dr && dr.rider === connection.peer) dr.rider = null;
       if (hostSide) setStatus('A player left. Connected players: ' + connections.size);
       else setStatus('The host connection closed.');
     });
@@ -316,6 +320,7 @@
     if (isHost) broadcast({ type: 'action', action });
     else sendToHost({ type: 'action', action });
   }
+  window.sendDragonNetworkAction = action => sendAction(action);
 
   function receive(connection, data) {
     if (!data || typeof data !== 'object') return;
@@ -334,11 +339,16 @@
     if (data.type === 'player' && isHost) {
       if (typeof data.id === 'string' && data.id !== peer.id) {
         remotePlayers.set(data.id, data);
+        if (dr && dr.state === 'tame') {
+          if (data.ridingDragon && (!dr.rider || dr.rider === data.id)) dr.rider = data.id;
+          else if (!data.ridingDragon && dr.rider === data.id) dr.rider = null;
+        }
         updateRemotePlayer(data);
       }
       return;
     }
     if (data.type === 'action') {
+      if (isHost && data.action) data.action.player = connection.peer;
       if (isHost) {
         applyAction(data.action);
         broadcast(data, connection.peer);
@@ -366,7 +376,13 @@
       y,
       z: pos.z,
       yaw,
-      name: isHost ? 'Host' : 'Player ' + localId.slice(-4)
+      name: isHost ? 'Host' : 'Player ' + localId.slice(-4),
+      ridingDragon,
+      rideInput: {
+        forward: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + move.y,
+        turn: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + move.x,
+        vertical: (keys.Space ? 1 : 0) - (keys.ShiftLeft ? 1 : 0)
+      }
     };
   }
 
@@ -403,6 +419,7 @@
         z: dr.o.position.z,
         yaw: dr.o.rotation.y,
         state: dr.state,
+        rider: dr.rider || null,
         hp: dr.hp,
         atk: dr.atk,
         t: dr.t,
@@ -528,9 +545,14 @@
       }
     }
     if (state.dragon && !dr) dr = makeDragon();
-    if (!state.dragon && dr) clearDragon();
+    if (!state.dragon && dr) {
+      clearDragon();
+      ridingDragon = false;
+    }
     if (state.dragon && dr) {
       const dragon = state.dragon;
+      dr.rider = dragon.rider || null;
+      ridingDragon = dragon.rider === localId;
       dr.o.position.set(dragon.x, dragon.y, dragon.z);
       dr.o.rotation.y = dragon.yaw;
       dr.state = dragon.state;
@@ -550,6 +572,7 @@
       setRotations(dr.legs, dragon.legs);
       setRotations(dr.wings, dragon.wings);
       if (Array.isArray(dragon.jaw)) dr.jaw.rotation.set(...dragon.jaw);
+      if (dragon.atk === 'fire' && dragon.t > 0.9 && dragon.t < 2.8) breathe();
     }
     const presentPlayers = new Set((state.players || []).map(player => player.id));
     for (const player of state.players || []) updateRemotePlayer(player);
@@ -666,6 +689,18 @@
         baseShock();
         pos.copy(old);
       }
+      if (action.kind === 'dragon-ride' && dr && dr.state === 'tame') {
+        if (action.riding && (!dr.rider || dr.rider === action.player)) dr.rider = action.player;
+        else if (!action.riding && dr.rider === action.player) dr.rider = null;
+        if (action.player === localId) ridingDragon = Boolean(action.riding && dr.rider === localId);
+      }
+      if (action.kind === 'dragon-attack' && dr && dr.state === 'tame' &&
+          dr.rider === action.player && ['fire', 'claw', 'tail'].includes(action.attack)) {
+        dr.atk = action.attack;
+        dr.t = 0;
+        dr.hit = false;
+        dr.cool = action.attack === 'fire' ? 2 : 1.2;
+      }
     } finally {
       suppressNetwork = false;
     }
@@ -748,7 +783,11 @@
     if (peer && !peer.destroyed) peer.destroy();
     peer = null;
     isHost = false;
+    if (dr && dr.rider === localId) dr.rider = null;
+    ridingDragon = false;
     window.multiplayerIsGuest = false;
+    window.multiplayerLocalId = '';
+    window.sendDragonNetworkAction = null;
     roomId = '';
     localId = '';
     signalingConnected = false;

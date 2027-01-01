@@ -19,3 +19,4 @@ The game is designed for current desktop and mobile browsers and does not requir
 - **Desktop:** WASD to move, drag the mouse to look, click to slash, Space to jump, Shift to sprint.
 - **Touch:** left stick to move, drag to look, and on-screen buttons to jump and slash.
 - **Open world:** press **M** or use the map button to view the map.
+- **Tamed dragon:** press **E** nearby to mount or dismount. WASD flies, Space rises, and Shift dives. Click or **F** breathes fire; **1** claws and **2** tail-sweeps. Touch players get dragon attack buttons on screen.
