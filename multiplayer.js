@@ -350,7 +350,7 @@
     if (data.type === 'action') {
       if (isHost && data.action) data.action.player = connection.peer;
       if (isHost) {
-        applyAction(data.action);
+        if (applyAction(data.action) === false) return;
         broadcast(data, connection.peer);
       } else {
         applyAction(data.action);
@@ -407,6 +407,18 @@
       wave,
       score,
       beaten,
+      ringOwned,
+      specialKatana,
+      ringDrop,
+      katanaDrop,
+      fireCooldown,
+      fireDragon: fireDragon ? {
+        remaining: fireDragon.remaining,
+        angle: fireDragon.angle,
+        x: fireDragon.x,
+        z: fireDragon.z,
+        owner: fireDragon.owner
+      } : null,
       players,
       sites: sites.map(site => ({
         on: site.on,
@@ -437,7 +449,8 @@
         z: monster.o.position.z,
         yaw: monster.o.rotation.y,
         hp: monster.hp,
-        max: monster.max
+        max: monster.max,
+        awake: Boolean(monster.awake)
       })),
       titan: colo ? {
         x: colo.g.position.x,
@@ -448,7 +461,8 @@
         h: colo.h,
         to: colo.to,
         time: colo.time,
-        die: colo.die
+        die: colo.die,
+        max: colo.max
       } : null
     });
   }
@@ -532,6 +546,18 @@
     wave = state.wave;
     score = state.score;
     if (Number.isFinite(state.beaten)) beaten = state.beaten;
+    ringOwned = Boolean(state.ringOwned);
+    setSpecialKatana(Boolean(state.specialKatana));
+    if (Number.isFinite(state.fireCooldown)) fireCooldown = state.fireCooldown;
+    setLoot('ring', state.ringDrop || null);
+    setLoot('katana', state.katanaDrop || null);
+    if (state.fireDragon) {
+      if (!fireDragon) fireDragon = { o: makeFireDragonVisual(), remaining: state.fireDragon.remaining, angle: state.fireDragon.angle, tick: 0, x: state.fireDragon.x, z: state.fireDragon.z, owner: state.fireDragon.owner };
+      else Object.assign(fireDragon, { remaining: state.fireDragon.remaining, angle: state.fireDragon.angle, x: state.fireDragon.x, z: state.fireDragon.z, owner: state.fireDragon.owner });
+    } else if (fireDragon) {
+      drop(fireDragon.o);
+      fireDragon = null;
+    }
     if (Array.isArray(state.sites)) {
       state.sites.forEach((site, index) => {
         if (!sites[index]) return;
@@ -594,6 +620,7 @@
       monster.o.rotation.y = item.yaw;
       monster.hp = item.hp;
       monster.max = item.max;
+      monster.awake = item.awake;
     }
     for (const monster of [...mons]) {
       if (!wanted.has(monster.netId)) removeMonster(monster);
@@ -609,6 +636,7 @@
       colo.to = state.titan.to;
       colo.time = state.titan.time;
       colo.die = state.titan.die;
+      colo.max = state.titan.max || colo.max;
     }
   }
 
@@ -654,7 +682,7 @@
       y = action.y || 0;
       yaw = action.yaw || 0;
       C.rotation.set(Math.asin(Math.max(-1, Math.min(1, direction.y))), yaw, 0);
-      dragonHit(5, false);
+      dragonHit(5 * (specialKatana ? 3 : 1), false);
       pos.copy(oldPosition);
       y = oldY;
       yaw = oldYaw;
@@ -699,11 +727,50 @@
         dr.atk = action.attack;
         dr.t = 0;
         dr.hit = false;
-        dr.cool = action.attack === 'fire' ? 2 : 1.2;
+        dr.cool = action.attack === 'fire' ? 12 : 8;
+      }
+      if (['pickup-ring', 'pickup-katana', 'ring-tame', 'fire-dragon'].includes(action.kind)) {
+        const player = action.player === localId ? { x: pos.x, z: pos.z } : remotePlayers.get(action.player);
+        if (isHost) {
+          if (!player) return false;
+          if (action.kind === 'pickup-ring') {
+            if (!ringDrop || Math.hypot(player.x - ringDrop.x, player.z - ringDrop.z) >= 5) return false;
+            ringOwned = true;
+            setLoot('ring', null);
+          } else if (action.kind === 'pickup-katana') {
+            if (!katanaDrop || Math.hypot(player.x - katanaDrop.x, player.z - katanaDrop.z) >= 5) return false;
+            setLoot('katana', null);
+            setSpecialKatana(true);
+          } else if (action.kind === 'ring-tame') {
+            if (!ringOwned || !dr || dr.state === 'tame' || Math.hypot(player.x - dr.o.position.x, player.z - dr.o.position.z) >= 28) return false;
+            ringOwned = false;
+            dr.state = 'tame';
+            dr.hp = DMAX;
+            dr.atk = null;
+            dr.cool = 2;
+          } else {
+            if (!specialKatana || fireCooldown > 0 || fireDragon) return false;
+            action.x = player.x;
+            action.z = player.z;
+            startFireDragon(player.x, player.z, action.player);
+          }
+        } else if (action.kind === 'pickup-ring') {
+          ringOwned = true;
+          setLoot('ring', null);
+        } else if (action.kind === 'pickup-katana') {
+          setLoot('katana', null);
+          setSpecialKatana(true);
+        } else if (action.kind === 'ring-tame') {
+          ringOwned = false;
+          if (dr) { dr.state = 'tame'; dr.hp = DMAX; dr.atk = null; dr.cool = 2; }
+        } else if (action.kind === 'fire-dragon' && specialKatana) {
+          startFireDragon(action.x, action.z, action.player);
+        }
       }
     } finally {
       suppressNetwork = false;
     }
+    return true;
   }
 
   spawn = function (kind) {

@@ -20,3 +20,5 @@ The game is designed for current desktop and mobile browsers and does not requir
 - **Touch:** left stick to move, drag to look, and on-screen buttons to jump and slash.
 - **Open world:** press **M** or use the map button to view the map.
 - **Tamed dragon:** press **E** nearby to mount or dismount. WASD flies, Space rises, and Shift dives. Click or **F** breathes fire; **1** claws and **2** tail-sweeps. Touch players get dragon attack buttons on screen.
+- **Dragon Slayer:** find and defeat this sixth open-world boss, then press **E** near the Ring and black-red katana drops to collect them. The Ring tames the dragon when used nearby; defeating the dragon also tames it. The katana triples blade damage and unlocks **G** (or the on-screen button) to summon a fire dragon for four seconds; its cooldown is 75 seconds.
+- **Boss health:** active boss health bars appear below the player health display. Other powers have longer cooldowns than before.
